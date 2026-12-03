@@ -1,0 +1,50 @@
+name: 마켓 랩 업데이트
+
+on:
+  workflow_dispatch:
+    inputs:
+      sections:
+        description: "묶음 (auto · all · backfill(처음 한 번) · 또는 disc earn theme ipo quiz macro 를 띄어 쓰기)"
+        default: "auto"
+  schedule:            # 한국 시간: 평일 08:10 · 12:10 · 16:40 · 19:30, 일요일 10:00 (깃허브 예약은 몇십 분 늦을 수 있음)
+    - cron: "10 23 * * 0-4"
+    - cron: "10 3 * * 1-5"
+    - cron: "40 7 * * 1-5"
+    - cron: "30 10 * * 1-5"
+    - cron: "0 1 * * 0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: 수집 · 암호화
+        env:
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+        run: |
+          pip install -q cryptography
+          python collect.py ${{ github.event.inputs.sections || 'auto' }}
+      - name: 결과 커밋
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add enc
+          git diff --cached --quiet || git commit -m "data: $(TZ=Asia/Seoul date +'%F %H:%M') KST"
+          for i in 1 2 3; do
+            git push && break
+            git pull --rebase -X theirs origin main
+          done
